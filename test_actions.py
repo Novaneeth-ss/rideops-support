@@ -193,6 +193,15 @@ assert "linked" not in store.load_registry(), "the linked count is computed, not
 store.save_registry(reg0)                      # put the registry back for the steps below
 print("known issue fixed, agent told to close: ok")
 
+# 6d3. a session holding a registry from before the update (no fixed_at column) still opens the registry page
+old = reg0.drop(columns=["fixed_at"])
+at = ok(page("engineering", "registry", "import pandas as pd, json\n"
+             f"st.session_state.registry = pd.read_json(__import__('io').StringIO({old.to_json(orient='records', date_format='iso')!r}))\n"
+             "import state, store\n"
+             "st.session_state.registry_for = hash((state.raw_data(), state.settings(), store.active_key()))"))
+assert "fixed_at" in at.session_state.registry
+print("registry from before the update still opens: ok")
+
 # 6e. My desk opens on a ticket the agent can act on
 agent_pick = RAW[RAW.status != "Closed"].groupby("assigned_agent").size().idxmax()
 at = ok(page("desk", "desk", f"st.session_state.desk_agent = '{agent_pick}'"))

@@ -105,12 +105,10 @@ def context() -> SimpleNamespace:
     key = hash((raw_data(), cfg, store.active_key()))
     if st.session_state.get("registry_for") != key:
         saved = store.load_registry()     # the registry saved for this dataset, if anyone saved one
-        reg = saved if saved is not None else E.seed_registry(d, as_of, cfg)
-        if "fixed_at" not in reg:                 # registries saved before the fix date was recorded
-            reg["fixed_at"] = pd.NaT
-        reg["fixed_at"] = pd.to_datetime(reg.fixed_at, errors="coerce")
-        st.session_state.registry = reg
+        st.session_state.registry = saved if saved is not None else E.seed_registry(d, as_of, cfg)
         st.session_state.registry_for = key
+    # every run, not only on load: a session that loaded the registry before an app update keeps its old copy
+    st.session_state.registry = E.registry_columns(st.session_state.registry)
     return SimpleNamespace(d=d, as_of=as_of, att=att, reopen_cut=cut, go_live=go_live, base=E.scorecard(d), cfg=cfg,
                            settle_days=E.settle_days(E.load(io.BytesIO(raw_data()))),
                            targets=goals(raw_data(), cfg))

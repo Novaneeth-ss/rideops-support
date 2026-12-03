@@ -419,6 +419,20 @@ def seed_registry(d: pd.DataFrame, as_of: pd.Timestamp, cfg: Settings | None = N
 
 
 FIXED = "Fixed - closed"
+REGISTRY_DEFAULTS = {"template": "", "category": None, "status": "Known - open", "eng_ticket": "", "duplicates": 0,
+                     "last_seen": pd.NaT, "workaround / client reply": "", "fixed_at": pd.NaT}
+
+
+def registry_columns(reg: pd.DataFrame) -> pd.DataFrame:
+    """Add any column an older saved registry (or one loaded before an app update) lacks, with its default."""
+    missing = [c for c in REGISTRY_DEFAULTS if c not in reg]
+    if not missing and pd.api.types.is_datetime64_any_dtype(reg["fixed_at"]):
+        return reg
+    r = reg.copy()
+    for c in missing:
+        r[c] = REGISTRY_DEFAULTS[c]
+    r["fixed_at"] = pd.to_datetime(r.fixed_at, errors="coerce")
+    return r
 
 
 def stamp_fixed(reg: pd.DataFrame, now: pd.Timestamp) -> pd.DataFrame:
