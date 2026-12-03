@@ -32,15 +32,17 @@ def _theme_patch() -> str:
 
 THEME_PATCH = _theme_patch()
 
+# Back-tests and Methodology are hidden from every role: their pages stay defined below, so adding
+# "backtests" or "method" back to a role's list shows them again.
 ROLES = {
     "Admin": ["scorecard", "queue", "desk", "health", "coaching", "escalations", "returns", "registry",
-              "roots", "before_after", "backtests", "method", "users"],
+              "roots", "before_after", "users"],
     "All views": ["scorecard", "queue", "desk", "health", "coaching", "escalations", "returns", "registry",
-                  "roots", "before_after", "backtests", "method"],
-    "Head of Operations": ["scorecard", "before_after", "roots", "backtests", "method"],
-    "Support lead": ["queue", "desk", "health", "coaching", "escalations", "returns", "backtests", "method"],
-    "Engineering lead": ["escalations", "returns", "registry", "roots", "backtests", "method"],
-    "L1 agent": ["desk", "queue", "registry", "method"],
+                  "roots", "before_after"],
+    "Head of Operations": ["scorecard", "before_after", "roots"],
+    "Support lead": ["queue", "desk", "health", "coaching", "escalations", "returns"],
+    "Engineering lead": ["escalations", "returns", "registry", "roots"],
+    "L1 agent": ["desk", "queue", "registry"],
 }
 # Settings live in plain session keys, not only in widget keys: st.switch_page resets widget state, which
 # would silently drop the chosen role, go-live date and uploaded export.

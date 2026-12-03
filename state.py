@@ -134,8 +134,8 @@ TABLE_CONFIG = {
     "eng_hours": st.column_config.NumberColumn("Hours with eng", format="%.1f"),
     "lag_delay_h": st.column_config.NumberColumn("Hours over limit", format="%.0f"),
     "lag_basis": st.column_config.TextColumn("Basis"),
-    "attention_score": st.column_config.ProgressColumn("Attention", help="Adds up the flag weights: higher means act sooner. "
-                                                       "Weights are on the Methodology page.", min_value=0,
+    "attention_score": st.column_config.ProgressColumn("Attention", help="Adds up the flag weights: higher means act sooner.",
+                                                       min_value=0,
     max_value=int(sum(E.FLAG_WEIGHTS.values())), format="%d"),
     "flag_list": st.column_config.ListColumn("Flags", width="large"),
     "age_h": st.column_config.NumberColumn("Age (h)", format="%.0f", help="Hours since the ticket was created, at the export's last time."),

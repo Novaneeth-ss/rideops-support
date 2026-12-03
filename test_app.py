@@ -79,7 +79,7 @@ def _():
 @check("Shell: each role shows exactly its menu")
 def _():
     at = AppTest.from_file("app.py", default_timeout=120).run()
-    expect = {"Head of Operations": 5, "Support lead": 8, "Engineering lead": 6, "L1 agent": 4, "All views": 12}
+    expect = {"Head of Operations": 3, "Support lead": 6, "Engineering lead": 4, "L1 agent": 3, "All views": 10}
     for role, n in expect.items():
         at.selectbox(key="role").select(role).run()
         no_exc(at)
@@ -129,7 +129,7 @@ def _():
     no_exc(at)
     assert at.session_state.role_value == "Engineering lead"
     assert at.session_state.go_live_value == datetime.date(2026, 9, 1)
-    assert len(at.session_state.allowed_pages) == 6
+    assert len(at.session_state.allowed_pages) == 4
     import store
     assert store.load_prefs()["go_live"] == "2026-09-01"
 
@@ -278,17 +278,17 @@ def _():
 @check("Guide: tour steps through the role's pages, Back works, Finish closes it")
 def _():
     at = AppTest.from_file("app.py", default_timeout=120).run()
-    at.selectbox(key="role").select("Engineering lead").run()    # 6 pages: escalations, returns, registry, roots, backtests, method
+    at.selectbox(key="role").select("Engineering lead").run()    # 4 pages: escalations, returns, registry, roots
     at.button(key="open_tour").click().run()
     no_exc(at)
-    assert "Step 1 of 6" in [c.value for c in at.caption] and h1(at) == ["# Escalations"]
+    assert "Step 1 of 4" in [c.value for c in at.caption] and h1(at) == ["# Escalations"]
     _btn(at, "Next")[0].click().run()
-    assert "Step 2 of 6" in [c.value for c in at.caption] and h1(at) == ["# Returns from engineering"], h1(at)
+    assert "Step 2 of 4" in [c.value for c in at.caption] and h1(at) == ["# Returns from engineering"], h1(at)
     _btn(at, "Back")[0].click().run()
-    assert "Step 1 of 6" in [c.value for c in at.caption] and h1(at) == ["# Escalations"]
-    for _ in range(5):
+    assert "Step 1 of 4" in [c.value for c in at.caption] and h1(at) == ["# Escalations"]
+    for _ in range(3):
         _btn(at, "Next")[0].click().run()
-    assert "Step 6 of 6" in [c.value for c in at.caption] and _btn(at, "Finish")
+    assert "Step 4 of 4" in [c.value for c in at.caption] and _btn(at, "Finish")
     _btn(at, "Finish")[0].click().run()
     no_exc(at)
     assert not at.session_state.tour_open and not any(c.value.startswith("Step ") for c in at.caption)
@@ -304,7 +304,7 @@ def _():
     _btn(at, "Next")[0].click().run()
     no_exc(at)
     assert at.session_state.role_value == "Engineering lead"
-    assert "Step 2 of 6" in [c.value for c in at.caption], [c.value for c in at.caption]
+    assert "Step 2 of 4" in [c.value for c in at.caption], [c.value for c in at.caption]
 
 
 @check("1:1 prep: every agent renders with findings, tickets and a download")

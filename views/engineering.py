@@ -121,7 +121,7 @@ def registry():
              {"label": "Fixed and closed", "value": int(reg.status.eq("Fixed - closed").sum()), "note": "hidden from My desk"},
              {"label": "Duplicates explained", "value": int(reg.duplicates.fillna(0).sum()), "note": f"last {c.cfg.registry_days} days"}])
     st.caption(f"Seeded from issues engineering marked 'Duplicate of known issue' in the last {c.cfg.registry_days} days. Matching on issue "
-               "type alone also hits real bugs (see Back-tests), so keep entries specific and close them when the fix "
+               "type alone also hits real bugs, so keep entries specific and close them when the fix "
                "ships. Edits are saved on the server for the data in use.")
     _registry_search_and_form(c, reg)
     ui.section("All known issues", "Edit in place, then save.")
