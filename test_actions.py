@@ -130,8 +130,27 @@ clicks(at, "Record call held")[0].click().run()
 assert store.read()[-1]["type"] == "ticket.call_held" and store.read()[-1]["data"]["who"] == "Sandeep and Priya D"
 at = ok(page("escalations", "escalations", f"st.session_state.esc_pick = '{h2}'"))
 assert any("Call held on" in x.value for x in at.success)
-assert clicks(at, "Return to L1")[0].disabled, "a held call does not make the ticket returnable"
-print("call held: ok")
+assert not clicks(at, "Return to L1")[0].disabled, "after the call is held, engineering can return the ticket"
+clicks(at, "Return to L1")[0].click().run()
+clicks(at, "Confirm")[0].click().run()
+assert store.read()[-1]["type"] == "ticket.return"
+assert store.apply(RAW, store.read()).set_index("ticket_id").loc[h2, "status"] == "Open - with L1"
+print("call held, then returned to L1: ok")
+
+# 6c2. a support lead cannot close an escalation before the call, and can mark it fixed after it is recorded
+h3 = RAW[(RAW.status == "Open - with Engineering") & (RAW.eng_handoffs >= 2) & ~RAW.ticket_id.isin([second, h2])].ticket_id.iloc[0]
+lead = f"st.session_state.role_value = 'Support lead'; st.session_state.esc_pick = '{h3}'"
+at = ok(page("escalations", "escalations", lead))
+assert clicks(at, "Mark fixed")[0].disabled and clicks(at, "Return to L1")[0].disabled
+[t for t in at.text_input if t.label == "Who was on the call"][0].input("Sandeep and Meera")
+clicks(at, "Record call held")[0].click().run()
+at = ok(page("escalations", "escalations", lead))
+assert not clicks(at, "Mark fixed")[0].disabled and not clicks(at, "Return to L1")[0].disabled
+clicks(at, "Mark fixed")[0].click().run()
+clicks(at, "Confirm")[0].click().run()
+assert store.read()[-1]["type"] == "ticket.fixed"
+assert store.apply(RAW, store.read()).set_index("ticket_id").loc[h3, "status"] == "Open - with L1"
+print("support lead after the call: ok")
 
 # 6d. a known issue is offered on My desk; linking it is confirmed, recorded and replaces the escalation
 reg_cats = set(ok(page("engineering", "registry")).session_state.registry.query("status == 'Known - open'").category)
@@ -151,9 +170,10 @@ print("known issue on My desk: ok")
 agent_pick = RAW[RAW.status != "Closed"].groupby("assigned_agent").size().idxmax()
 at = ok(page("desk", "desk", f"st.session_state.desk_agent = '{agent_pick}'"))
 head = [m.value for m in at.markdown if m.value.startswith("## SUP-")][0].split()[1]
-mine_open = RAW[(RAW.assigned_agent == agent_pick) & (RAW.status != "Closed")]
+now = store.apply(RAW, store.read())                       # earlier steps moved tickets: compare with the live state
+mine_open = now[(now.assigned_agent == agent_pick) & (now.status != "Closed")]
 if (mine_open.status == "Open - with L1").any():
-    assert RAW.set_index("ticket_id").loc[head, "status"] == "Open - with L1", head
+    assert now.set_index("ticket_id").loc[head, "status"] == "Open - with L1", head
 print("desk default ticket: ok")
 
 # 6f. own reply and closing templates: saved per person, chosen from a list, filled in for the ticket, deleted again

@@ -40,12 +40,12 @@ def next_moves(t, flags: list, cfg: E.Settings) -> list:
         "At-risk accounts": f"This client had {cfg.at_risk_min_bad} or more bad experiences in the last {cfg.at_risk_days} days. "
                             "Tell the account manager and send a dated update.",
         "Tickets open 7+ days": "Open for over a week. Decide today: resolve, escalate with a date, or tell the client why not.",
-        "Call required: engineering + agent": "Second escalation: it cannot go back to support. The engineer and the agent "
+        "Call required: engineering + agent": "Second escalation: it cannot go back to support until the engineer and the agent "
                                               "talk to each other and agree the cause.",
     }
     if pd.notna(getattr(t, "call_held_at", pd.NaT)):
         say["Call required: engineering + agent"] = (f"The call was held on {t.call_held_at:%d %b} with {t.call_held_with}. "
-                                                     "Engineering can now mark the ticket fixed.")
+                                                     "Engineering or the support lead can now return it to L1 or mark it fixed.")
     out = [say[f] for f in flags if f in say]
     if t.status == "Open - with Engineering" and pd.notna(t.eng_outcome):
         out.append(f'Engineering recorded "{t.eng_outcome}" but still holds the ticket. Ask them to close it out.')

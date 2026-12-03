@@ -1,8 +1,9 @@
 """Engineering: the Escalations page, and the engineering-lag section used on Returns from engineering.
 
 Rules enforced here:
-- A ticket escalated a second time cannot be bounced back to support. The return button is disabled and the ticket
-  carries the flag "Call required: engineering + agent". store.apply enforces the same rule when a log is replayed.
+- A ticket escalated a second time cannot be bounced back to support until the engineer and the agent have talked.
+  It carries the flag "Call required: engineering + agent" and the return button stays disabled until the call is
+  recorded. store.apply enforces the same rule when a log is replayed.
 - "Escalate to engineering head" is offered to the support lead roles. There are no logins, so this is a menu rule,
   not security: anyone can switch role.
 """
@@ -29,8 +30,8 @@ def _who() -> str:
 
 
 def return_to_l1(t, reason: str) -> bool:
-    """Send a ticket back to support. A ticket on its second escalation or later is flagged for a call instead."""
-    if t.call_required or t.eng_handoffs >= 2:
+    """Send a ticket back to support. A ticket on its second escalation or later needs a recorded call first."""
+    if (t.call_required or t.eng_handoffs >= 2) and pd.isna(t.call_held_at):
         store.append("ticket.call_required", _who(), {"id": t.ticket_id})
         return False
     store.append("ticket.return", _who(), {"id": t.ticket_id, "reason": reason})
@@ -43,7 +44,7 @@ def escalations():
     open_e = d[d.status.eq("Open - with Engineering")].sort_values("created_at")
     ui.page_header("Engineering", "Escalations",
                    "Tickets with engineering now. Return one to L1 with a reason, mark it fixed, or see that it needs a call. "
-                   "A ticket escalated a second time cannot be returned.")
+                   "A ticket escalated a second time can be returned only after the call is recorded.")
     state.ticket_cards([
         {"label": "Open escalations", "ids": open_e.ticket_id.tolist(), "note": "with engineering now"},
         {"label": "Call required", "ids": open_e[open_e.call_required].ticket_id.tolist(),
@@ -81,6 +82,8 @@ def _open_tab(c, open_e) -> None:
     ui.section(f"Act on {pick}")
     if _role() not in ENGINEERS + LEADS:
         st.caption("Switch the role to Engineering lead or All views (or sign in as an administrator) to return or close escalations.")
+    elif _role() not in ENGINEERS:
+        st.caption("Support leads can return or close a ticket only after its call with engineering is recorded.")
     t = open_e[open_e.ticket_id.eq(pick)].iloc[0]
     left, right = st.columns([5, 1], vertical_alignment="center")
     left.markdown(f"**{t.client_name}** · {t.description}")
@@ -90,14 +93,17 @@ def _open_tab(c, open_e) -> None:
     if sent:
         with st.expander(f"What L1 sent ({sent[-1]['by']}, {sent[-1]['at'][:16].replace('T', ' ')})", icon=":material/description:"):
             st.code(tickets.packet_from_event(sent[-1], t), language=None, wrap_lines=True)
-    can_act = _role() in ENGINEERS
+    held = bool(t.call_required) and pd.notna(t.call_held_at)
+    # engineering acts on any escalation; a support lead can act once the call with engineering is recorded
+    can_act = _role() in ENGINEERS or (_role() in LEADS and held)
+    blocked = bool(t.call_required) and not held                  # 2nd escalation: no return until the call is held
     if t.call_required:
         if pd.notna(t.call_held_at):
-            st.success(f"Call held on {t.call_held_at:%d %b %H:%M} with {t.call_held_with}. The ticket still cannot be returned "
-                       "to support: mark it fixed once engineering has fixed it.", icon=":material/call:")
+            st.success(f"Call held on {t.call_held_at:%d %b %H:%M} with {t.call_held_with}. You can now return it to L1 "
+                       "with the agreed reason, or mark it fixed.", icon=":material/call:")
         else:
             st.error(f"{CALL_FLAG}. This ticket has been to engineering {int(t.eng_handoffs)} times, so it cannot be returned "
-                     "to support. The engineer and the agent talk to each other, agree the cause, and record the call here.",
+                     "to support yet. The engineer and the agent talk to each other, agree the cause, and record the call here.",
                      icon=":material/call:")
             if _role() in ENGINEERS + LEADS:
                 with st.form("call_form", border=False):
@@ -111,11 +117,11 @@ def _open_tab(c, open_e) -> None:
                             state.flash(f"Call recorded on {t.ticket_id}", ":material/call:")
                             st.rerun()
     a, b = st.columns([3, 1], vertical_alignment="bottom")
-    reason = a.selectbox("Return reason", store.RETURN_REASONS, key="esc_reason", disabled=not can_act or bool(t.call_required))
+    reason = a.selectbox("Return reason", store.RETURN_REASONS, key="esc_reason", disabled=not can_act or blocked)
     with b:
         if state.confirm_button("Return to L1", "esc_return", f"Return {t.ticket_id} to L1 as “{reason}”? The agent owns it "
-                                "again. You can undo it afterwards.", disabled=not can_act or bool(t.call_required),
-                                icon=":material/undo:", help=CALL_FLAG if t.call_required else None, width="stretch"):
+                                "again. You can undo it afterwards.", disabled=not can_act or blocked,
+                                icon=":material/undo:", help=CALL_FLAG if blocked else None, width="stretch"):
             ok = return_to_l1(t, reason)
             state.flash(f"{t.ticket_id} returned to L1" if ok else f"{t.ticket_id}: {CALL_FLAG}",
                         ":material/undo:" if ok else ":material/call:")

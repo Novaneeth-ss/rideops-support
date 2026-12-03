@@ -406,8 +406,8 @@ def apply(df: pd.DataFrame, events: list) -> pd.DataFrame:
         elif e["type"] in ("ticket.return", "ticket.fixed"):
             if row.status != "Open - with Engineering":
                 continue
-            if e["type"] == "ticket.return" and row.eng_handoffs >= 2:
-                op[i, "call_required_ev"] = True                  # a 2nd escalation cannot be bounced back
+            if e["type"] == "ticket.return" and row.eng_handoffs >= 2 and pd.isna(row.call_held_at):
+                op[i, "call_required_ev"] = True                  # a 2nd escalation needs a recorded call first
                 continue
             op[i, "eng_outcome"] = "Fixed" if e["type"] == "ticket.fixed" else e["data"]["reason"]
             op[i, "status"] = "Open - with L1"
