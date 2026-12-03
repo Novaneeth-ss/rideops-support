@@ -414,7 +414,21 @@ def seed_registry(d: pd.DataFrame, as_of: pd.Timestamp, cfg: Settings | None = N
     reg["eng_ticket"] = reg.eng_ticket.fillna("").astype(str)       # all-empty would otherwise be a float column the editor rejects
     reg["status"] = "Known - open"
     reg["workaround / client reply"] = "Known issue, engineering is working on it. We will update you by <date>."
+    reg["fixed_at"] = pd.NaT
     return reg.sort_values("duplicates", ascending=False)
+
+
+FIXED = "Fixed - closed"
+
+
+def stamp_fixed(reg: pd.DataFrame, now: pd.Timestamp) -> pd.DataFrame:
+    """Keep the date each known issue was marked fixed: set the first time it is fixed, cleared if it is reopened."""
+    r = reg.copy()
+    at = pd.to_datetime(r["fixed_at"], errors="coerce") if "fixed_at" in r else pd.Series(pd.NaT, index=r.index)
+    fixed = r.status.eq(FIXED)
+    r["fixed_at"] = at.where(fixed, pd.NaT).astype("datetime64[ns]")
+    r.loc[fixed & r.fixed_at.isna(), "fixed_at"] = now
+    return r
 
 
 def backtest_gate(d: pd.DataFrame) -> pd.DataFrame:

@@ -220,13 +220,16 @@ def load_registry() -> pd.DataFrame | None:
     if rows is None:
         return None
     df = pd.DataFrame(rows)
-    if "last_seen" in df:
-        df["last_seen"] = pd.to_datetime(df.last_seen, errors="coerce")
+    for col in ("last_seen", "fixed_at"):
+        if col in df:
+            df[col] = pd.to_datetime(df[col], errors="coerce")
     return df
 
 
 def save_registry(df: pd.DataFrame | None) -> None:
     """Save the registry (None removes the saved copy, so the next start re-seeds it from the data)."""
+    if df is not None:
+        df = df.drop(columns=["linked"], errors="ignore")    # computed from the tickets on each run, not stored
     kv_set("registry", None if df is None else json.loads(df.to_json(orient="records", date_format="iso")), ds=None)
 
 

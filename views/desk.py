@@ -30,12 +30,22 @@ def _context_lines(c, t) -> list:
 
 GENERIC = ["Steps to reproduce", "Affected users / trips and time", "Screenshot or error message"]
 DEFAULT_REPLY = "This is a known issue and engineering is working on it. We will update you soon."
+FIX_SHIPPED = ("Hi {client} team, good news on ticket {ticket}: the issue you reported ({issue}) has now been fixed. "
+               "Could you check on your side and confirm it works? Once you confirm, we will close the ticket.")
 
 
 def _known_issues(t, agent: str) -> bool:
     """Step 1: an open known issue in this category. Linking records it and ends the escalation. True when linked."""
     if t.known_issue:
-        st.success(f"Linked to a known issue: {t.known_issue}. No escalation needed.", icon=":material/link:")
+        if t.known_issue in state.fixed_issues():
+            st.warning(f"**Fix shipped{state.fixed_on(t.known_issue)}.** Engineering fixed the known issue this ticket is "
+                       f"linked to ({t.known_issue}). Tell the client, ask them to confirm, then close the ticket.",
+                       icon=":material/task_alt:")
+            with st.expander("Message to send to the client", expanded=True):
+                st.code(FIX_SHIPPED.format(client=t.client_name, ticket=t.ticket_id, issue=t.known_issue),
+                        language=None, wrap_lines=True)
+        else:
+            st.success(f"Linked to a known issue: {t.known_issue}. No escalation needed.", icon=":material/link:")
         return True
     reg = st.session_state.registry
     hits = reg[reg.category.eq(t.category) & reg.status.eq("Known - open")].reset_index(drop=True)
@@ -206,6 +216,7 @@ def desk():
         {"label": "With engineering", "ids": mine[mine.status.eq("Open - with Engineering")].ticket_id.tolist(),
          "note": "waiting on engineering"},
         {"label": "Need attention", "ids": mine[mine.attention_score >= 3].ticket_id.tolist(), "note": "flags add up to a high score"},
+        {"label": "Fix shipped", "ids": state.fix_shipped(mine).ticket_id.tolist(), "note": "tell the client and close"},
     ], key="desk_cards")
     if mine.empty:
         ui.empty_state("Queue clear", "No open tickets for this agent.")
@@ -236,6 +247,9 @@ def desk():
         st.markdown(f"Priority **{t.priority}**" + (f" · suggested **{sug}** ({', '.join(why)})" if sug != t.priority
                                                     else " · matches the rules"))
         moves = tickets.next_moves(t, flags, cfg)
+        if t.known_issue and t.known_issue in state.fixed_issues():
+            moves = [f"The known issue this ticket is linked to was fixed{state.fixed_on(t.known_issue)}. Tell the client "
+                     "and close the ticket once they confirm (message in the Escalate tab)."] + moves
         st.info("**Next step.** " + " ".join(moves[:2]), icon=":material/arrow_forward:")
         st.markdown("**Context**")
         st.markdown("\n".join(f"- {x}" for x in _context_lines(c, t)))

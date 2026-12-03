@@ -41,6 +41,8 @@ def attention_queue():
     notes = {"At-risk accounts": f"{cfg.at_risk_min_bad}+ bad experiences in {cfg.at_risk_days} days"}
     cards = [{"label": lab, "ids": att[att[f]].ticket_id.tolist(), "note": hours.get(f, notes.get(f, note))}
              for f, (lab, note) in COUNTED.items()]
+    cards.append({"label": "Fix shipped, ticket open", "ids": state.fix_shipped(att).ticket_id.tolist(),
+                  "note": "linked known issue now fixed: tell the client and close"})
     for row in range(0, len(cards), 4):          # the number on a card is the length of the list behind it
         state.ticket_cards(cards[row:row + 4], key=f"aq_cards_{row}")
 

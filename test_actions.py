@@ -166,6 +166,33 @@ at = ok(page("desk", "desk", f"st.session_state.desk_pending = '{cand}'"))
 assert any("Linked to a known issue" in x.value for x in at.success) and not clicks(at, "Send to engineering")
 print("known issue on My desk: ok")
 
+# 6d2. engineering marks that known issue fixed: the date is kept, and the agent is told to update the client and close
+issue = store.read()[-1]["data"]["issue"]
+reg0 = ok(page("engineering", "registry")).session_state.registry.copy()
+reg = reg0.copy()
+reg.loc[reg.template.eq(issue), "status"] = "Fixed - closed"
+now = pd.Timestamp("2026-12-03 10:00")
+stamped = E.stamp_fixed(reg, now)
+assert (stamped.loc[stamped.template.eq(issue), "fixed_at"] == now).all()
+assert stamped.loc[~stamped.template.eq(issue), "fixed_at"].isna().all(), "open issues carry no fix date"
+again = E.stamp_fixed(stamped, now + pd.Timedelta(days=2))
+assert (again.loc[again.template.eq(issue), "fixed_at"] == now).all(), "the first fix date is kept"
+reopened = stamped.copy()
+reopened.loc[reopened.template.eq(issue), "status"] = "Known - open"
+assert E.stamp_fixed(reopened, now).fixed_at.isna().all(), "reopening clears the fix date"
+store.save_registry(stamped)
+at = ok(page("desk", "desk", f"st.session_state.desk_pending = '{cand}'"))
+assert any("Fix shipped on 03 Dec" in x.value for x in at.warning), [x.value for x in at.warning]
+assert any("good news on ticket " + cand in c.value for c in at.code)
+assert any("was fixed on 03 Dec" in x.value for x in at.info)
+at = ok(page("support", "attention_queue"))
+card = [b for b in at.button if "Fix shipped, ticket open" in (b.help or "")]
+assert card and "List the 1 tickets" in card[0].help and not card[0].disabled, [b.help for b in at.button if b.help]
+at = ok(page("engineering", "registry"))
+assert "linked" not in store.load_registry(), "the linked count is computed, not saved"
+store.save_registry(reg0)                      # put the registry back for the steps below
+print("known issue fixed, agent told to close: ok")
+
 # 6e. My desk opens on a ticket the agent can act on
 agent_pick = RAW[RAW.status != "Closed"].groupby("assigned_agent").size().idxmax()
 at = ok(page("desk", "desk", f"st.session_state.desk_agent = '{agent_pick}'"))

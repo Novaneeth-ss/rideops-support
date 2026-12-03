@@ -105,11 +105,37 @@ def context() -> SimpleNamespace:
     key = hash((raw_data(), cfg, store.active_key()))
     if st.session_state.get("registry_for") != key:
         saved = store.load_registry()     # the registry saved for this dataset, if anyone saved one
-        st.session_state.registry = saved if saved is not None else E.seed_registry(d, as_of, cfg)
+        reg = saved if saved is not None else E.seed_registry(d, as_of, cfg)
+        if "fixed_at" not in reg:                 # registries saved before the fix date was recorded
+            reg["fixed_at"] = pd.NaT
+        reg["fixed_at"] = pd.to_datetime(reg.fixed_at, errors="coerce")
+        st.session_state.registry = reg
         st.session_state.registry_for = key
     return SimpleNamespace(d=d, as_of=as_of, att=att, reopen_cut=cut, go_live=go_live, base=E.scorecard(d), cfg=cfg,
                            settle_days=E.settle_days(E.load(io.BytesIO(raw_data()))),
                            targets=goals(raw_data(), cfg))
+
+
+def fixed_issues() -> dict:
+    """Known issues engineering has marked fixed: issue -> the date it was marked fixed (NaT when not recorded)."""
+    reg = st.session_state.get("registry")
+    if reg is None or reg.empty:
+        return {}
+    f = reg[reg.status.eq(E.FIXED)]
+    at = f["fixed_at"] if "fixed_at" in f else pd.Series(pd.NaT, index=f.index)
+    return dict(zip(f.template, pd.to_datetime(at, errors="coerce")))
+
+
+def fix_shipped(df: pd.DataFrame) -> pd.DataFrame:
+    """Open tickets linked to a known issue that has since been fixed: the agent should tell the client and close."""
+    fixed = fixed_issues()
+    return df[df.is_open & df.known_issue.isin(list(fixed))] if fixed and "known_issue" in df else df.iloc[0:0]
+
+
+def fixed_on(issue: str) -> str:
+    """' on 03 Dec' for a fixed issue with a recorded date, otherwise ''."""
+    at = fixed_issues().get(issue, pd.NaT)
+    return f" on {at:%d %b}" if pd.notna(at) else ""
 
 
 def flash(message: str, icon: str) -> None:

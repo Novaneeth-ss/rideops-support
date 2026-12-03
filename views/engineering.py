@@ -63,7 +63,8 @@ def returns():
                  hide_index=True, width="stretch")
 
 
-REG_COLS = ["template", "category", "status", "eng_ticket", "duplicates", "last_seen", "workaround / client reply"]
+REG_COLS = ["template", "category", "status", "fixed_at", "eng_ticket", "duplicates", "linked", "last_seen",
+            "workaround / client reply"]
 
 
 def _registry_search_and_form(c, reg: pd.DataFrame) -> None:
@@ -91,7 +92,8 @@ def _registry_search_and_form(c, reg: pd.DataFrame) -> None:
                     st.error("Add the issue first.", icon=":material/error:")
                 else:
                     row = {"template": title.strip(), "category": cat, "status": "Known - open", "eng_ticket": eng.strip(),
-                           "duplicates": 0, "last_seen": pd.NaT, "workaround / client reply": reply.strip()}
+                           "duplicates": 0, "last_seen": pd.NaT, "workaround / client reply": reply.strip(),
+                           "fixed_at": pd.NaT}
                     st.session_state.registry = pd.concat([reg, pd.DataFrame([row])], ignore_index=True)
                     store.save_registry(st.session_state.registry)
                     st.session_state.pop("reg_editor", None)
@@ -104,7 +106,9 @@ def registry():
     actions = ui.page_header("Engineering", "Known-issue registry",
                              "Issues engineering has confirmed and is working on. L1 agents see matching entries in "
                              "the Escalate tab on My desk and link the ticket instead of escalating it again.")
-    reg = st.session_state.registry
+    # linked: tickets agents linked to the issue on My desk (computed each run, never saved)
+    linked = c.d.loc[c.d.known_issue.ne(""), "known_issue"].value_counts()
+    reg = st.session_state.registry.assign(linked=lambda r: r.template.map(linked).fillna(0).astype(int))
     actions.download_button("Export registry", reg.to_csv(index=False).encode(), "known_issues.csv", "text/csv",
                             icon=":material/download:", on_click="ignore")
     with actions.popover("Reset", icon=":material/restart_alt:"):
@@ -119,10 +123,13 @@ def registry():
     open_n = int(reg.status.eq("Known - open").sum())
     ui.kpis([{"label": "Open known issues", "value": open_n, "note": "shown to L1 on My desk"},
              {"label": "Fixed and closed", "value": int(reg.status.eq("Fixed - closed").sum()), "note": "hidden from My desk"},
-             {"label": "Duplicates explained", "value": int(reg.duplicates.fillna(0).sum()), "note": f"last {c.cfg.registry_days} days"}])
+             {"label": "Duplicates explained", "value": int(reg.duplicates.fillna(0).sum()), "note": f"last {c.cfg.registry_days} days"},
+             {"label": "Linked from My desk", "value": int(reg.linked.sum()),
+              "note": f"{len(state.fix_shipped(c.d))} still open after the fix"}])
     st.caption(f"Seeded from issues engineering marked 'Duplicate of known issue' in the last {c.cfg.registry_days} days. Matching on issue "
-               "type alone also hits real bugs, so keep entries specific and close them when the fix "
-               "ships. Edits are saved on the server for the data in use.")
+               "type alone also hits real bugs, so keep entries specific. When the fix ships, set the status to Fixed - closed: "
+               "the date is recorded and agents with linked tickets are told to update the client and close. "
+               "Edits are saved on the server for the data in use.")
     _registry_search_and_form(c, reg)
     ui.section("All known issues", "Edit in place, then save.")
     with st.form("registry_form", border=False):
@@ -135,7 +142,10 @@ def registry():
                 "status": st.column_config.SelectboxColumn("Status", options=["Known - open", "Fixed - closed"],
                                                            required=True, width="medium"),
                 "eng_ticket": st.column_config.TextColumn("Eng ticket", width="small"),
+                "fixed_at": st.column_config.DatetimeColumn("Fixed on", disabled=True, format="DD MMM YYYY"),
                 "duplicates": st.column_config.NumberColumn("Duplicates", disabled=True, width="small"),
+                "linked": st.column_config.NumberColumn("Linked tickets", disabled=True, width="small",
+                                                        help="Tickets agents linked to this issue on My desk"),
                 "last_seen": st.column_config.DatetimeColumn("Last seen", disabled=True, format="DD MMM YYYY"),
                 "workaround / client reply": st.column_config.TextColumn("Workaround / client reply", width="large"),
             })
@@ -146,7 +156,8 @@ def registry():
             st.error(f"{len(bad)} row(s) need an issue, category and status before saving.", icon=":material/error:")
         else:
             # clear pending edits (they would re-apply to the saved list) and rerun so the cards above update
-            st.session_state.registry = edited.reset_index(drop=True)
+            st.session_state.registry = E.stamp_fixed(edited.reset_index(drop=True).drop(columns=["linked"]),
+                                                      pd.Timestamp.now().floor("min"))
             store.save_registry(st.session_state.registry)
             st.session_state.pop("reg_editor", None)
             state.flash(f"Registry saved · {int(edited.status.eq('Known - open').sum())} open issues",
